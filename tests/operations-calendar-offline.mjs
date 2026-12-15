@@ -32,4 +32,20 @@ for(const file of ['pet-information-appointments/index.html','pet-information-fi
  test('RFC text escaping and CRLF terminator',()=>{cal({...fixture,clientName:'QA, client; name',doctor:'QA\\doctor\nX-FAKE:injected'});const flat=body.replace(/\r\n[ \t]/g,'');assert.ok(flat.includes('SUMMARY:موعد باو أب - QA\\, client\\; name'));assert.ok(flat.includes('QA\\\\doctor\\nX-FAKE:injected'));assert.ok(!body.includes('\r\nX-FAKE:'));assert.ok(body.endsWith('\r\n'))});
  test('UTF-8 lines folded to at most 75 octets',()=>{cal({...fixture,clientName:'اختبار '.repeat(20)});assert.ok(body.split('\r\n').every(l=>Buffer.byteLength(l,'utf8')<=75))});
 }
+// Exercise the actual subscription logic with a mixed synthetic snapshot.
+// Neither Firebase nor any network is initialized.
+for(const [file,isTest] of [['pet-information-appointments/index.html',false],['pet-information-firebase-test/appointments/index.html',true]]){
+ const s=fs.readFileSync(new URL('../'+file,import.meta.url),'utf8');
+ const fn=s.match(/^function startListening\(\)\{[\s\S]*?^\}/m)[0];
+ let querySeen=null,rendered=null;
+ const rows=[{id:'QA-live',isTest:false},{id:'QA-test',isTest:true},{id:'QA-legacy'}];
+ const ctx={db:{},collection:(_,name)=>({name}),query:(base,predicate)=>({...base,predicate}),where:(field,op,value)=>({field,op,value}),onSnapshot:(q,ok)=>{querySeen=q;ok({docs:rows.map(r=>({id:r.id,data:()=>r}))});return()=>{}},alert(){throw Error('unexpected error')},$(){return {textContent:''}}};
+ vm.createContext(ctx);
+ vm.runInContext('let all=[],unsubscribe=null; function render(){this.rendered=all.map(r=>r.id)}\n'+fn+'\nstartListening();this.qaRows=all.map(r=>r.id);',ctx);
+ for(const [name,check] of [
+  ['subscription constrained to matching environment',()=>assert.deepEqual(querySeen.predicate,{field:'isTest',op:'==',value:isTest})],
+  ['opposite environment and unclassified rows cannot render',()=>assert.deepEqual(Array.from(ctx.qaRows),[isTest?'QA-test':'QA-live'])]
+ ]){try{check();passed++;console.log('PASS '+file+' '+name)}catch(e){failed++;console.error('FAIL '+file+' '+name+': '+e.message)}}
+}
+
 console.log('CALENDAR: '+passed+' passed, '+failed+' failed');process.exitCode=failed?1:0;
