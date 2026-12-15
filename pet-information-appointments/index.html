@@ -68,7 +68,7 @@ dialog{border:0;border-radius:15px;box-shadow:0 12px 45px #001b4559;padding:0;wi
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,reload,signOut,setPersistence,browserLocalPersistence} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
-import {getFirestore,collection,onSnapshot,doc,updateDoc} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
+import {getFirestore,collection,query,where,onSnapshot,doc,updateDoc} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 const config={
  apiKey:"AIzaSyDn1sTtz52ro-0m3woM0JfFvVOVXoPj7tY",
  authDomain:"pawapp-pet-information.firebaseapp.com",projectId:"pawapp-pet-information",
@@ -150,7 +150,7 @@ function render(){
 function startListening(){
  if(unsubscribe)unsubscribe();
  $('connection').textContent='جار الاتصال بقاعدة Firebase';
- unsubscribe=onSnapshot(collection(db,'pet_appointments'),snap=>{
+ unsubscribe=onSnapshot(query(collection(db,'pet_appointments'),where('isTest','==',false)),snap=>{
   all=snap.docs.map(d=>({...d.data(),id:d.id})).filter(v=>v.isTest===false);
   $('connection').textContent='متصل • '+all.length+' طلب في Firebase';render();
  },err=>{$('connection').textContent='تعذر قراءة Firebase: '+err.code;alert('ما قدرنا نقرأ الطلبات. تأكدي من صلاحيات Firestore وأن الإيميل مصرح له. ('+err.code+')')});
