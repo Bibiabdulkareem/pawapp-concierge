@@ -7,7 +7,7 @@ class TestDate extends Date{static now(){return now}}
 for(const file of ['pet-information-appointments/index.html','pet-information-firebase-test/appointments/index.html']){
  const s=fs.readFileSync(new URL('../'+file,import.meta.url),'utf8');
  const state=s.match(/^const state=.*$/m)[0];
- const when=s.match(/^function when\(v\)\{.*\}$/m)[0];
+ const when=s.match(/^function when\(v\)\{(?:[^\n]*\}|[\s\S]*?^\})/m)[0];
  const reminders=s.match(/^function visitAlerts\(v\)\{[\s\S]*?^\}/m)[0];
  const calendar=s.match(/^function cal\(v\)\{[\s\S]*?^\}/m)[0];
  let body='',alerts=[],clicks=0,filename='';

@@ -117,7 +117,13 @@ const phone=v=>{let n=clean(v).replace(/\D/g,"");if(n.length===11&&n.startsWith(
 const money=v=>v!==''&&v!=null&&Number.isFinite(Number(v))?Number(v).toFixed(3)+' د.ك':'—';
 const state=v=>v.paymentStatus==='paid'||v.status==='confirmed'?'confirmed':v.status==='awaiting_payment'?'awaiting_payment':'new';
 const stateName={new:'طلب جديد',awaiting_payment:'بانتظار الدفع',confirmed:'مؤكد'};
-function when(v){const d=v.finalDate||v.preferredDate,t=v.finalTime||v.preferredTime;return d&&t?Date.parse(d+'T'+t+':00+03:00'):NaN}
+function when(v){
+ const d=String(v.finalDate||v.preferredDate||''),t=String(v.finalTime||v.preferredTime||'');
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t))return NaN;
+ const check=new Date(d+'T00:00:00Z');
+ if(!Number.isFinite(check.getTime())||check.toISOString().slice(0,10)!==d)return NaN;
+ return Date.parse(d+'T'+t+':00+03:00');
+}
 function visitAlerts(v){if(state(v)!=='confirmed'||!Number.isFinite(when(v)))return[];
  const now=Date.now(),at=when(v),notes=[];
  if(at-now<=3600000&&at-now>0&&!v.reminderBeforeDone)notes.push({key:'reminderBeforeDone',message:'الموعد خلال ساعة — تواصلي مع العميل والعيادة'});
@@ -300,8 +306,19 @@ async function paid(v){
 function cal(v){
  const start=when(v);if(!Number.isFinite(start))return alert('الوقت غير محدد');
  const iso=t=>new Date(t).toISOString().replace(/[-:]/g,'').replace(/\.\d+Z$/,'Z');
- const body=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//PawApp//Pet Information//AR','BEGIN:VEVENT','UID:'+v.id+'@pawapp.net','DTSTAMP:'+iso(Date.now()),'DTSTART:'+iso(start),'DTEND:'+iso(start+3600000),
- 'SUMMARY:موعد باو أب - '+v.clientName,'DESCRIPTION:مراجعة مع '+v.doctor+' - +965 '+v.phone,'BEGIN:VALARM','TRIGGER:-PT60M','ACTION:DISPLAY','DESCRIPTION:موعد باو أب بعد ساعة','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+ const icalText=x=>String(x??'').replace(/\\/g,'\\\\').replace(/\r\n|\r|\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
+ const encoder=new TextEncoder();
+ const fold=line=>{
+  let out='',bytes=0;
+  for(const char of line){
+   const n=encoder.encode(char).length;
+   if(bytes+n>75){out+='\r\n ';bytes=1;}
+   out+=char;bytes+=n;
+  }
+  return out;
+ };
+ const body=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//PawApp//Pet Information//AR','BEGIN:VEVENT','UID:'+icalText(v.id)+'@pawapp.net','DTSTAMP:'+iso(Date.now()),'DTSTART:'+iso(start),'DTEND:'+iso(start+3600000),
+ 'SUMMARY:'+icalText('موعد باو أب - '+(v.clientName??'')),'DESCRIPTION:'+icalText('مراجعة مع '+(v.doctor??'')+' - +965 '+(v.phone??'')),'BEGIN:VALARM','TRIGGER:-PT60M','ACTION:DISPLAY','DESCRIPTION:موعد باو أب بعد ساعة','END:VALARM','END:VEVENT','END:VCALENDAR'].map(fold).join('\r\n')+'\r\n';
  const u=URL.createObjectURL(new Blob([body],{type:'text/calendar'})),a=document.createElement('a');a.href=u;a.download='PawApp-Appointment.ics';a.click();setTimeout(()=>URL.revokeObjectURL(u),10000);
 }
 $('records').onclick=e=>{const btn=e.target.closest('button');if(!btn)return;const id=btn.dataset.edit||btn.dataset.paid||btn.dataset.send||btn.dataset.calendar;const v=all.find(r=>r.id===id);if(!v)return;if(btn.dataset.edit)openEdit(v);else if(btn.dataset.paid)paid(v);else if(btn.dataset.send)message(v);else if(btn.dataset.calendar)cal(v)};
